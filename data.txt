@@ -1,0 +1,561 @@
+```txt
+OPENMP FLOYD WARSHALL
+
+#include <stdio.h>
+#include <omp.h>
+
+#define V 4
+#define INF 99999
+
+void printMatrix(int dist[V][V])
+{
+    for(int i = 0; i < V; i++)
+    {
+        for(int j = 0; j < V; j++)
+        {
+            if(dist[i][j] == INF)
+                printf("INF ");
+            else
+                printf("%3d ", dist[i][j]);
+        }
+
+        printf("\n");
+    }
+}
+
+void floydWarshall(int dist[V][V])
+{
+    for(int k = 0; k < V; k++)
+    {
+        #pragma omp parallel for collapse(2)
+
+        for(int i = 0; i < V; i++)
+        {
+            for(int j = 0; j < V; j++)
+            {
+                if(dist[i][k] + dist[k][j] < dist[i][j])
+                {
+                    dist[i][j] = dist[i][k] + dist[k][j];
+                }
+            }
+        }
+    }
+}
+
+int main()
+{
+    int dist[V][V] =
+    {
+        {0, 3, INF, 7},
+        {8, 0, 2, INF},
+        {5, INF, 0, 1},
+        {2, INF, INF, 0}
+    };
+
+    floydWarshall(dist);
+
+    printMatrix(dist);
+
+    return 0;
+}
+
+
+
+MPI PING PONG
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <mpi.h>
+
+int main(int argc, char *argv[])
+{
+    int rank, size;
+    int msg_size = 64;
+
+    char *buffer;
+
+    MPI_Status status;
+
+    MPI_Init(&argc, &argv);
+
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+
+    if(size != 2)
+    {
+        printf("Run with 2 processes\n");
+
+        MPI_Finalize();
+
+        return 0;
+    }
+
+    while(msg_size <= 1000000)
+    {
+        buffer = (char*)malloc(msg_size);
+
+        if(rank == 0)
+        {
+            MPI_Send(buffer, msg_size, MPI_CHAR,
+                     1, 0, MPI_COMM_WORLD);
+
+            printf("Process 0 sent %d bytes\n",
+                   msg_size);
+
+            MPI_Recv(buffer, msg_size, MPI_CHAR,
+                     1, 0, MPI_COMM_WORLD, &status);
+        }
+
+        else
+        {
+            MPI_Recv(buffer, msg_size, MPI_CHAR,
+                     0, 0, MPI_COMM_WORLD, &status);
+
+            MPI_Send(buffer, msg_size, MPI_CHAR,
+                     0, 0, MPI_COMM_WORLD);
+
+            printf("Process 1 sent %d bytes\n",
+                   msg_size);
+        }
+
+        free(buffer);
+
+        msg_size *= 2;
+    }
+
+    MPI_Finalize();
+
+    return 0;
+}
+
+
+
+MPI CIRCULAR MESSAGE PASSING
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <mpi.h>
+
+int main(int argc, char *argv[])
+{
+    int rank, size;
+
+    int msg_size = 1;
+
+    char *buffer;
+
+    MPI_Status status;
+
+    MPI_Init(&argc, &argv);
+
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &size);
+
+    if(size != 3)
+    {
+        printf("Run with 3 processes\n");
+
+        MPI_Finalize();
+
+        return 0;
+    }
+
+    while(msg_size <= 1000000)
+    {
+        buffer = (char*)malloc(msg_size);
+
+        memset(buffer, 'A', msg_size);
+
+        if(rank == 0)
+        {
+            MPI_Send(buffer, msg_size, MPI_CHAR,
+                     1, 0, MPI_COMM_WORLD);
+
+            MPI_Recv(buffer, msg_size, MPI_CHAR,
+                     2, 0, MPI_COMM_WORLD, &status);
+
+            printf("Size %d completed\n",
+                   msg_size);
+        }
+
+        else if(rank == 1)
+        {
+            MPI_Recv(buffer, msg_size, MPI_CHAR,
+                     0, 0, MPI_COMM_WORLD, &status);
+
+            MPI_Send(buffer, msg_size, MPI_CHAR,
+                     2, 0, MPI_COMM_WORLD);
+        }
+
+        else
+        {
+            MPI_Recv(buffer, msg_size, MPI_CHAR,
+                     1, 0, MPI_COMM_WORLD, &status);
+
+            MPI_Send(buffer, msg_size, MPI_CHAR,
+                     0, 0, MPI_COMM_WORLD);
+        }
+
+        free(buffer);
+
+        msg_size *= 2;
+    }
+
+    MPI_Finalize();
+
+    return 0;
+}
+
+
+
+PTHREAD SQUARE OF NUMBERS
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <pthread.h>
+
+void* square(void* arg)
+{
+    int n = *(int*)arg;
+
+    int *result = malloc(sizeof(int));
+
+    *result = n * n;
+
+    return result;
+}
+
+int main()
+{
+    pthread_t t[5];
+
+    int arr[5] = {1,2,3,4,5};
+
+    int sum = 0;
+
+    for(int i = 0; i < 5; i++)
+    {
+        pthread_create(&t[i], NULL,
+                       square, &arr[i]);
+    }
+
+    for(int i = 0; i < 5; i++)
+    {
+        int *result;
+
+        pthread_join(t[i], (void**)&result);
+
+        printf("Square = %d\n", *result);
+
+        sum += *result;
+
+        free(result);
+    }
+
+    printf("Sum = %d\n", sum);
+
+    return 0;
+}
+
+
+
+PTHREAD FACTORIAL OF PRIME NUMBERS
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <pthread.h>
+
+int prime[10] =
+{
+    2,3,5,7,11,13,17,19,23,29
+};
+
+unsigned long long factorial(int n)
+{
+    unsigned long long f = 1;
+
+    for(int i = 1; i <= n; i++)
+    {
+        f *= i;
+    }
+
+    return f;
+}
+
+void* solve(void* arg)
+{
+    int index = *(int*)arg;
+
+    unsigned long long *result =
+        malloc(sizeof(unsigned long long));
+
+    *result = factorial(prime[index]);
+
+    return result;
+}
+
+int main()
+{
+    pthread_t t[10];
+
+    int index[10];
+
+    unsigned long long sum = 0;
+
+    for(int i = 0; i < 10; i++)
+    {
+        index[i] = i;
+
+        pthread_create(&t[i], NULL,
+                       solve, &index[i]);
+    }
+
+    for(int i = 0; i < 10; i++)
+    {
+        unsigned long long *result;
+
+        pthread_join(t[i], (void**)&result);
+
+        printf("Factorial = %llu\n",
+               *result);
+
+        sum += *result;
+
+        free(result);
+    }
+
+    printf("Sum = %llu\n", sum);
+
+    return 0;
+}
+
+
+
+PTHREAD PERFECT NUMBERS
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <pthread.h>
+
+int arr[10] =
+{
+    6,28,12,496,15,
+    20,8128,18,24,30
+};
+
+int count = 0;
+
+pthread_mutex_t lock;
+
+int isPerfect(int n)
+{
+    int sum = 0;
+
+    for(int i = 1; i < n; i++)
+    {
+        if(n % i == 0)
+        {
+            sum += i;
+        }
+    }
+
+    return sum == n;
+}
+
+void* check(void* arg)
+{
+    int n = *(int*)arg;
+
+    if(isPerfect(n))
+    {
+        int *result = malloc(sizeof(int));
+
+        *result = n;
+
+        pthread_mutex_lock(&lock);
+
+        count++;
+
+        pthread_mutex_unlock(&lock);
+
+        return result;
+    }
+
+    return NULL;
+}
+
+int main()
+{
+    pthread_t t[10];
+
+    pthread_mutex_init(&lock, NULL);
+
+    for(int i = 0; i < 10; i++)
+    {
+        pthread_create(&t[i], NULL,
+                       check, &arr[i]);
+    }
+
+    for(int i = 0; i < 10; i++)
+    {
+        int *result;
+
+        pthread_join(t[i], (void**)&result);
+
+        if(result != NULL)
+        {
+            printf("Perfect Number = %d\n",
+                   *result);
+
+            free(result);
+        }
+    }
+
+    printf("Total Perfect Numbers = %d\n",
+           count);
+
+    pthread_mutex_destroy(&lock);
+
+    return 0;
+}
+
+
+
+OPENMP BARRIER
+
+#include <stdio.h>
+#include <omp.h>
+
+int main()
+{
+    int x[10], y[10];
+
+    #pragma omp parallel
+    {
+        int id = omp_get_thread_num();
+
+        x[id] = id * 2;
+
+        #pragma omp barrier
+
+        if(id < 9)
+        {
+            y[id] = x[id] + x[id + 1];
+
+            printf("%d\n", y[id]);
+        }
+    }
+
+    return 0;
+}
+
+
+
+OPENMP NOWAIT
+
+#include <stdio.h>
+#include <omp.h>
+
+int main()
+{
+    int a[10], b[10];
+
+    #pragma omp parallel
+    {
+        #pragma omp for nowait
+
+        for(int i = 0; i < 10; i++)
+        {
+            a[i] = i * 2;
+        }
+
+        #pragma omp for
+
+        for(int i = 0; i < 10; i++)
+        {
+            b[i] = a[i] * 5;
+
+            printf("%d\n", b[i]);
+        }
+    }
+
+    return 0;
+}
+
+
+
+OPENMP LOCK
+
+#include <stdio.h>
+#include <omp.h>
+
+int main()
+{
+    omp_lock_t lock;
+
+    int value = 0;
+
+    omp_init_lock(&lock);
+
+    #pragma omp parallel
+    {
+        omp_set_lock(&lock);
+
+        value++;
+
+        printf("Thread %d Value %d\n",
+               omp_get_thread_num(),
+               value);
+
+        omp_unset_lock(&lock);
+    }
+
+    omp_destroy_lock(&lock);
+
+    return 0;
+}
+
+
+
+OPENMP FIBONACCI USING TASKS
+
+#include <stdio.h>
+#include <omp.h>
+
+int fib(int n)
+{
+    int x, y;
+
+    if(n <= 1)
+    {
+        return n;
+    }
+
+    #pragma omp task shared(x)
+    x = fib(n - 1);
+
+    #pragma omp task shared(y)
+    y = fib(n - 2);
+
+    #pragma omp taskwait
+
+    return x + y;
+}
+
+int main()
+{
+    int result;
+
+    #pragma omp parallel
+    {
+        #pragma omp single
+        result = fib(10);
+    }
+
+    printf("Fib = %d\n", result);
+
+    return 0;
+}
+```
+
